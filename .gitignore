@@ -1,0 +1,8 @@
+node_modules/
+app/dist/
+web-dist/
+.wrangler/
+.DS_Store
+*.log
+.env
+docs/dev-post.md

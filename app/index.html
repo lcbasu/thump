@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream: file:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Thump</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="dist/renderer.js"></script>
+</head>
+<body>
+  <div class="recorded-banner" id="recorded-banner" hidden>Recorded video input: <span id="recorded-name"></span>. This is not a live camera.</div>
+
+  <main>
+    <!-- 1. What this is, and what happens to your data -->
+    <section class="screen" id="hello" hidden>
+      <p class="wordmark">Thump</p>
+      <div class="hello-grid">
+        <div>
+          <h1>Send someone your heartbeat.</h1>
+          <p class="lede">Sit with your camera for about a minute. Thump listens for your pulse, keeps twenty seconds of real heartbeats and seals them into a link with a note. Whoever opens it hears and feels your heart beat, at the pace it actually beat.</p>
+          <button class="button" id="go" type="button">Open the camera</button>
+          <p class="fine">A keepsake, not a medical reading. Don't use it to make health decisions.</p>
+        </div>
+        <aside class="privacy" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">Before the camera comes on</h2>
+          <ul>
+            <li><b>Video stays here.</b> Frames go to the SmartSpectra SDK running on this computer. Nothing is recorded or saved, and the camera turns off the moment your twenty seconds are in.</li>
+            <li><b>Presage checks your key.</b> The SDK contacts Presage to validate the API key. It never sends video or your vitals.</li>
+            <li class="telemetry">
+              <label class="switch">
+                <input type="checkbox" id="telemetry">
+                <span><b>Share SDK diagnostics with Presage</b> (off). Session summaries and device reports, no video or vitals, but tied to your API key. <a href="#" data-open="https://smartspectra.presagetech.com/docs/telemetry-and-privacy">What's sent</a></span>
+              </label>
+            </li>
+            <li><b>The link is the card.</b> It holds your beat timings, a breathing curve and your note. Nothing is stored on a server, so anyone with the link can read it, and can work out your pulse from the timings. Send it only to people you trust. A sent link can't be taken back.</li>
+            <li><b>Nothing to delete.</b> Thump keeps no history. The only thing it stores is your API key, encrypted by your OS keychain. <a href="#" id="forget-key">Forget my key</a></li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 1b. API key -->
+    <section class="screen narrow" id="key" hidden>
+      <p class="wordmark">Thump</p>
+      <h1 class="h-mid">One thing first: a Presage key.</h1>
+      <p class="lede">Thump reads your pulse with the Presage SmartSpectra SDK, which needs a free developer key.</p>
+      <ol class="key-steps">
+        <li>Create an account at <a href="#" data-open="https://physiology.presagetech.com/auth/register">physiology.presagetech.com</a>.</li>
+        <li>Copy the API key from your developer portal.</li>
+        <li>Paste it here. It's encrypted with your OS keychain and never leaves this computer except to Presage.</li>
+      </ol>
+      <form id="key-form" class="key-form" autocomplete="off">
+        <input id="key-input" type="password" placeholder="Paste your API key" aria-label="Presage API key" spellcheck="false">
+        <button class="button" type="submit">Save key</button>
+      </form>
+      <p class="error-text" id="key-error" role="alert"></p>
+    </section>
+
+    <!-- 2. Recording -->
+    <section class="screen" id="capture" hidden>
+      <div class="capture-stage">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="mirror">
+          <video id="preview" autoplay muted playsinline></video>
+          <svg class="ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path class="ring-track" d="M50 2 A48 48 0 1 1 49.99 2"/>
+            <path class="ring-fill" id="ring" d="M50 2 A48 48 0 1 1 49.99 2" pathLength="100"/>
+          </svg>
+        </div>
+        <div class="capture-seal asleep" id="live-seal"></div>
+      </div>
+      <p class="status" id="status" aria-live="polite">Waking the camera…</p>
+      <p class="substatus" id="substatus"></p>
+
+      <div class="instrument" aria-label="Live signals from SmartSpectra">
+        <canvas id="wave" width="560" height="80" aria-hidden="true"></canvas>
+        <dl>
+          <div><dt>Pulse</dt><dd id="r-pulse">–</dd></div>
+          <div><dt>Confidence</dt><dd id="r-conf">–</dd></div>
+          <div><dt>Breathing</dt><dd id="r-breath">–</dd></div>
+          <div><dt>Kept</dt><dd id="r-kept">0 s</dd></div>
+        </dl>
+      </div>
+      <button class="link-button" id="cancel" type="button">Cancel</button>
+    </section>
+
+    <!-- 3. Write -->
+    <section class="screen" id="write" hidden>
+      <div class="write-grid">
+        <div class="write-preview">
+          <div class="preview-seal" id="preview-seal"></div>
+          <p class="preview-caption" id="preview-caption"></p>
+          <button type="button" class="chip" id="preview-sound" aria-pressed="false">Hear it</button>
+        </div>
+        <form id="write-form" class="write-form" autocomplete="off">
+          <h1 class="h-mid">Got it. Now a line to go with it.</h1>
+          <label>To <input id="f-to" maxlength="40" placeholder="Riya"></label>
+          <label>From <input id="f-from" maxlength="40" placeholder="Your name"></label>
+          <label>Note <textarea id="f-note" maxlength="280" rows="4" placeholder="Thinking of you."></textarea><span class="count" id="note-count">0 / 280</span></label>
+          <label class="check"><input type="checkbox" id="f-rate"> <span id="f-rate-label">Show my pulse rate on the card</span></label>
+          <p class="notice" id="fallback-notice" hidden></p>
+          <div class="row">
+            <button class="button" type="submit">Seal it</button>
+            <button class="link-button" type="button" id="retake">Record again</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. Sealed -->
+    <section class="screen narrow" id="sealed" hidden>
+      <div class="sealed-seal" id="sealed-seal"></div>
+      <h1 class="h-mid">Sealed.</h1>
+      <p class="lede">The whole card is inside this link. Send it however you like.</p>
+      <div class="link-row">
+        <input id="link" readonly aria-label="Card link">
+        <button class="button" id="copy" type="button">Copy link</button>
+      </div>
+      <div class="share-row">
+        <div class="qr" id="qr" aria-label="QR code of the card link"></div>
+        <div>
+          <p>Scan with your phone to see what they'll see.</p>
+          <button class="chip" id="open-card" type="button">Open in browser</button>
+          <button class="chip" id="another" type="button">Send another</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Errors from the SDK, in plain words -->
+    <div class="error-card" id="error" role="alertdialog" aria-labelledby="error-title" hidden>
+      <h2 id="error-title"></h2>
+      <p id="error-body"></p>
+      <p class="error-code" id="error-code"></p>
+      <div class="row">
+        <button class="button" id="error-retry" type="button">Try again</button>
+        <button class="link-button" id="error-key" type="button" hidden>Change key</button>
+        <button class="link-button" id="error-home" type="button">Back</button>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

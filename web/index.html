@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Thump · someone sent you their heartbeat</title>
+  <meta name="description" content="A heartbeat in a link. Recorded by camera, sealed with a note, felt on the other end.">
+  <meta property="og:title" content="Someone sent you their heartbeat">
+  <meta property="og:description" content="Open it somewhere quiet. Sound on.">
+  <meta property="og:image" content="https://thump-card.pages.dev/og.jpg">
+  <meta name="theme-color" content="#f4ebdd">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="viewer.js"></script>
+</head>
+<body>
+  <main id="app">
+    <!-- No card in the link: say what this is. -->
+    <section id="landing" class="view" hidden>
+      <p class="wordmark">Thump</p>
+      <div class="landing-seal" data-seal="landing"></div>
+      <h1>Send someone your heartbeat.</h1>
+      <p class="lede">Sit with your laptop camera for about a minute. Thump finds your pulse, keeps twenty seconds of real heartbeats and seals them into a link with a note. Whoever opens it hears and feels your heart beat, at the pace it actually beat.</p>
+      <ol class="steps">
+        <li><span>1</span>Sit with the camera</li>
+        <li><span>2</span>Write a line</li>
+        <li><span>3</span>Send the link</li>
+      </ol>
+      <a class="button" href="https://github.com/lcbasu/thump#readme" rel="noopener">Get the desktop app</a>
+      <p class="fine">Free and open source. The card lives inside the link: no account, no upload, no server that keeps your heartbeat. Pulse is read on your computer by the Presage SmartSpectra SDK.</p>
+    </section>
+
+    <!-- A card arrived: show the envelope first. Opening it is the gesture that allows sound. -->
+    <section id="envelope" class="view" hidden>
+      <button class="envelope" id="open" type="button" aria-describedby="open-hint">
+        <span class="env-back"></span>
+        <span class="env-flap"></span>
+        <span class="env-to" id="env-to"></span>
+        <span class="env-seal" data-seal="envelope"></span>
+      </button>
+      <p class="hint" id="open-hint">Tap to open. Sound on, somewhere quiet.</p>
+    </section>
+
+    <section id="card" class="view" hidden aria-live="polite">
+      <div class="breath" aria-hidden="true"></div>
+      <div class="card-seal" data-seal="card"></div>
+      <p class="note" id="note"></p>
+      <p class="from" id="from"></p>
+      <p class="meta" id="meta"></p>
+      <div class="controls">
+        <button type="button" id="sound" class="chip" aria-pressed="true">Sound on</button>
+        <button type="button" id="pause" class="chip" aria-pressed="false">Pause</button>
+      </div>
+      <footer class="fine">
+        <p id="honesty"></p>
+        <p>A keepsake, not a medical reading. <a href="https://github.com/lcbasu/thump#readme" rel="noopener">Send one back</a></p>
+      </footer>
+    </section>
+
+    <section id="broken" class="view" hidden>
+      <p class="wordmark">Thump</p>
+      <h1>This link looks torn.</h1>
+      <p class="lede">Part of it may have been cut off when it was copied. Ask for it again, or open it from the original message.</p>
+    </section>
+  </main>
+</body>
+</html>
