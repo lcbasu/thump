@@ -108,6 +108,9 @@ let recordedVideo = null;
 let lastCode = null;
 let hintTimer = null;
 let startedAt = 0;
+let lastTraceWall = 0;  // performance.now() of the last waveform sample
+let watchdog = null;
+const STALL_MS = 2500;  // no waveform for this long (wall clock) = signal lost
 const wave = []; // recent pulse waveform for the instrument strip
 const breathWin = [];
 
@@ -144,7 +147,7 @@ function renderProgress() {
   const p = session ? session.progress() : 0;
   $('ring').style.strokeDasharray = `${(p * 100).toFixed(2)} 100`;
   $('ring').style.opacity = p > 0 ? '1' : '0';
-  $('r-kept').textContent = `${Math.floor(session?.goodSec ?? 0)} of ${session?.opts.goalSec ?? 20} s`;
+  $('r-kept').textContent = session ? session.readouts().kept : '0 of 20 s';
 }
 
 function renderStatus() {
@@ -152,7 +155,7 @@ function renderStatus() {
   const b = session.blocker();
   const left = Math.max(0, Math.ceil(session.opts.goalSec - session.goodSec));
   const seal = $('live-seal');
-  seal.classList.toggle('asleep', !(session.pulse && session.pulse.confidence >= session.opts.holdConfidence));
+  seal.classList.toggle('asleep', !(session.pulse && !session.isStale() && session.pulse.confidence >= session.opts.holdConfidence));
   if (session.state === 'done') return setStatus('Got it.', 'Turning the camera off.');
   if (b === 'framing') {
     const waited = (performance.now() - startedAt) / 1000;
@@ -163,6 +166,12 @@ function renderStatus() {
     return setStatus(
       session.state === 'recording' ? 'Lost you for a second. Stay still…' : 'Listening for your pulse…',
       waited > 75 ? 'Still faint. Try facing a window or a lamp, and keep very still.' : 'This takes about fifteen seconds. Breathe normally.',
+    );
+  }
+  if (b === 'lost') {
+    return setStatus(
+      session.state === 'recording' ? 'Lost your pulse for a moment. Stay still…' : 'Listening for your pulse…',
+      session.state === 'recording' ? 'Nothing is lost; the ring carries on when it comes back.' : 'This takes about fifteen seconds. Breathe normally.',
     );
   }
   if (b === 'unstable') return setStatus('Hold still. The signal is flickering.', '');
@@ -176,7 +185,9 @@ function drawWave() {
   const h = c.height;
   g.clearRect(0, 0, w, h);
   if (wave.length < 2) return;
-  const end = wave[wave.length - 1].t;
+  // Scroll with the SDK clock, not the last sample, so a stalled waveform
+  // visibly runs out instead of freezing on screen.
+  const end = Math.max(wave[wave.length - 1].t, session?.clock ?? -Infinity);
   const span = 6;
   const pts = wave.filter((p) => p.t >= end - span);
   let lo = Infinity, hi = -Infinity;
@@ -195,28 +206,21 @@ function drawWave() {
 }
 
 function onMetrics(m) {
-  const pulse = (m.cardio?.pulseRate || []).map((p) => ({ value: p.value, confidence: p.confidence, stable: p.stable }));
+  const pulse = (m.cardio?.pulseRate || []).map((p) => ({ value: p.value, confidence: p.confidence, stable: p.stable, t: p.timestamp == null ? undefined : tsSec(p.timestamp) }));
   const trace = series(m.cardio?.arterialPressureTrace);
   const breath = series(m.breathing?.upperTrace);
   const br = m.breathing?.rate?.at(-1);
 
   const latest = pulse.at(-1);
-  if (latest) {
-    $('r-pulse').textContent = latest.confidence > 0 ? `${Math.round(latest.value)} bpm` : '–';
-    $('r-conf').textContent = `${Math.round(latest.confidence)}%`;
-    detector.setExpectedBpm(latest.confidence >= session.opts.holdConfidence ? latest.value : null);
-  }
+  if (latest) detector.setExpectedBpm(latest.confidence >= session.opts.holdConfidence ? latest.value : null);
   if (br) $('r-breath').textContent = br.confidence > 0 ? `${Math.round(br.value)} /min` : 'warming';
 
+  let fresh = [];
   if (trace.length) {
+    lastTraceWall = performance.now();
     wave.push(...trace);
     while (wave.length && wave[0].t < trace.at(-1).t - 8) wave.shift();
-    drawWave();
-    // Only flash for beats once the SDK itself is confident there is a pulse.
-    const fresh = detector.push(trace);
-    if (latest && latest.confidence >= session.opts.holdConfidence && latest.stable) {
-      for (const _ of fresh) beatFlash($('live-seal'));
-    }
+    fresh = detector.push(trace);
   }
   if (breath.length) {
     breathWin.push(...breath);
@@ -228,9 +232,41 @@ function onMetrics(m) {
   }
 
   const finished = session.push({ pulse, trace, breath });
+  // Only flash for beats while the SDK's own pulse reading is current and confident.
+  const p = session.pulse;
+  if (p && !session.isStale() && p.stable && p.confidence >= session.opts.holdConfidence) {
+    for (const _ of fresh) beatFlash($('live-seal'));
+  }
+  drawWave();
+  renderReadouts();
   renderProgress();
   renderStatus();
   if (finished) finishCapture();
+}
+
+function renderReadouts() {
+  if (!session) return;
+  const r = session.readouts();
+  $('r-pulse').textContent = r.pulse;
+  $('r-conf').textContent = r.confidence;
+}
+
+// The SDK can keep sending breathing while pulse and waveform stop. Packets
+// still arrive then, so also watch the wall clock: no waveform for a while
+// means the last reading is stale, whatever the SDK clock says.
+function startWatchdog() {
+  clearInterval(watchdog);
+  lastTraceWall = performance.now();
+  watchdog = setInterval(() => {
+    if (!session || session.state === 'done' || !session.pulse) return;
+    if (performance.now() - lastTraceWall > STALL_MS) {
+      session.signalLost();
+      drawWave();
+      renderReadouts();
+      renderProgress();
+      renderStatus();
+    }
+  }, 500);
 }
 
 function onValidation(code, _ts, hint) {
@@ -265,6 +301,7 @@ async function startCapture() {
   breathWin.length = 0;
   lastCode = null;
   startedAt = performance.now();
+  startWatchdog();
   renderProgress();
   for (const id of ['r-pulse', 'r-conf', 'r-breath']) $(id).textContent = '–';
 
@@ -313,6 +350,8 @@ async function startCapture() {
 }
 
 async function stopSdk() {
+  clearInterval(watchdog);
+  watchdog = null;
   const s = sdk;
   sdk = null;
   if (recordedVideo) { recordedVideo.pause(); recordedVideo.src = ''; recordedVideo = null; }
