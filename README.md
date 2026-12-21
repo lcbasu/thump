@@ -47,7 +47,7 @@ On macOS, allow camera access for Electron when asked.
 | Command | What it does |
 | --- | --- |
 | `npm start -- --input=face.mp4` | Feeds a recorded video to the SDK instead of the camera. A banner says so on every screen, and the card says "Read from a recorded video, not a live camera". |
-| `SMARTSPECTRA_API_KEY=… npm run try:file -- face.mp4` | Headless check of the whole pipeline on a video: prints live SDK pulse readings, the beat check, and the card link it would make. |
+| `SMARTSPECTRA_API_KEY=… npm run try:file -- face.mp4` | Headless check of the whole pipeline on a video: prints live SDK pulse readings, the beat check, and the card link it would make. Exits non-zero if the kept counter passes 20 s or the beat flash stalls while recording. |
 | `npm test` | Unit tests for beat timing, the capture rules and the card format (synthetic waveforms, test-only). |
 | `npm run web` | Serves the card page locally at http://localhost:5178. |
 | `npm run deploy:web` | Deploys the card page to Cloudflare Pages. |

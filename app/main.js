@@ -100,6 +100,9 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Keep metrics, the waveform and beat flashes running at full rate if the
+      // window is covered or loses focus during the 20 s capture.
+      backgroundThrottling: false,
     },
   });
   bindSmartSpectraIpc(win);

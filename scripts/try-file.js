@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { CaptureSession } from '../shared/capture.js';
+import { LiveBeatDetector } from '../shared/beats.js';
 import { encodeCard, CARD_VERSION } from '../shared/card.js';
 
 const require = createRequire(import.meta.url);
@@ -25,6 +26,11 @@ const sdk = new SmartSpectraSDK({
 
 let lastPrint = 0;
 let finished = false;
+// Live-loop checks, the same rules the app's capture screen uses.
+const detector = new LiveBeatDetector();
+let lastFlashT = null;
+let longestNoFlash = 0;
+let maxKept = 0;
 sdk.on('validationStatus', (code, _ts, hint) => {
   session.setValidation(code === ValidationCode.kOk);
   if (code !== ValidationCode.kOk) console.log(`validation ${code}: ${hint}`);
@@ -32,7 +38,7 @@ sdk.on('validationStatus', (code, _ts, hint) => {
 sdk.on('error', (code, msg) => { console.error(`SDK error ${code}: ${msg}`); process.exitCode = 1; });
 sdk.on('metrics', (buf) => {
   const m = decodeMetrics(buf);
-  const pulse = (m.cardio?.pulseRate || []).map((p) => ({ value: p.value, confidence: p.confidence, stable: p.stable }));
+  const pulse = (m.cardio?.pulseRate || []).map((p) => ({ value: p.value, confidence: p.confidence, stable: p.stable, t: p.timestamp == null ? undefined : tsSec(p.timestamp) }));
   const trace = (m.cardio?.arterialPressureTrace || []).map((s) => ({ t: tsSec(s.timestamp), v: s.value }));
   const breath = (m.breathing?.upperTrace || []).map((s) => ({ t: tsSec(s.timestamp), v: s.value }));
   const p = pulse.at(-1);
@@ -40,7 +46,16 @@ sdk.on('metrics', (buf) => {
     lastPrint = Date.now();
     console.log(`pulse ${p.value.toFixed(1)} bpm  confidence ${p.confidence.toFixed(0)}  stable ${p.stable}  kept ${session.goodSec.toFixed(1)} s  [${session.blocker() ?? 'recording'}]`);
   }
-  if (!finished && session.push({ pulse, trace, breath })) finished = true;
+  if (finished) return;
+  const fresh = detector.push(trace);
+  if (session.push({ pulse, trace, breath })) finished = true;
+  maxKept = Math.max(maxKept, session.goodSec);
+  if (session.state === 'recording' && session.isGood()) {
+    for (const t of fresh) lastFlashT = t;
+    if (lastFlashT != null) longestNoFlash = Math.max(longestNoFlash, session.clock - lastFlashT);
+  } else {
+    lastFlashT = null; // paused: the ring is not filling, so no flash is expected
+  }
 });
 
 sdk.useFile(file, {});
@@ -56,6 +71,11 @@ await sdk.destroy();
 if (!finished) {
   console.log(`\nNot enough good signal in this video: kept ${session.goodSec.toFixed(1)} of ${session.opts.goalSec} s.`);
   process.exit(1);
+}
+console.log(`live loop: kept peaked at ${maxKept.toFixed(2)} of ${session.opts.goalSec} s; longest stretch recording without a beat flash ${longestNoFlash.toFixed(1)} s`);
+if (maxKept > session.opts.goalSec || longestNoFlash > 3) {
+  console.error('FAIL: kept went past the goal, or the beat flash stalled while recording.');
+  process.exitCode = 1;
 }
 const r = session.result();
 console.log('\nbeat check:', JSON.stringify({ ...r.beatCheck, ibis: undefined }));

@@ -45,7 +45,9 @@ test('pauses on bad signal without throwing away good seconds, then finishes', (
 });
 
 test('falls back to an even tempo at the measured rate when beat timing is noisy', () => {
-  const s = new CaptureSession({ goalSec: 10 });
+  // goalSec above the 13 s of noise so every sample is kept (the session now
+  // stops exactly at the goal, and 10 s of this noise can pass by chance).
+  const s = new CaptureSession({ goalSec: 30 });
   s.setValidation(true);
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
