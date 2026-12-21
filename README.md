@@ -6,7 +6,11 @@ Card page: **https://thump-card.pages.dev** · Built for the [DEV Presage SmartS
 
 ![The Thump desktop app: what it does, and what happens to your data before the camera comes on](docs/screens/app-hello.jpg)
 
-<p align="center"><img src="docs/screens/card-page-landing-mobile.jpg" width="300" alt="The card page on a phone"></p>
+<p align="center"><img src="docs/media/thump-card.gif" width="300" alt="A real Thump card on a phone: the envelope opens and the wax seal beats with the recorded heartbeat"></p>
+
+| Live signals | Add a note | Sealed |
+| --- | --- | --- |
+| ![The seal flashes on each beat; pulse waveform, pulse rate, confidence and the 20-second ring](docs/media/app-live-signals.jpg) | ![Adding a note before sealing](docs/media/app-note.jpg) | ![Sealed: the whole card is inside one link, with a QR code](docs/media/app-sealed.jpg) |
 
 ## How it works
 
